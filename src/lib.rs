@@ -48,21 +48,20 @@ fn set_balance(env: &Env, addr: &Address, amount: i128) {
         .set(&DataKey::Balance(addr.clone()), &amount);
 }
 
-/// Returns the allowance for (owner, spender).
+/// Reads the full AllowanceValue for (owner, spender) from storage.
+/// Returns None if no allowance has ever been set.
+fn load_allowance(env: &Env, owner: &Address, spender: &Address) -> Option<AllowanceValue> {
+    env.storage()
+        .persistent()
+        .get(&DataKey::Allowance(owner.clone(), spender.clone()))
+}
+
+/// Returns the spendable allowance amount for (owner, spender).
 /// Returns 0 if no allowance is set OR if the allowance has expired.
-/// The expiration is checked against the current ledger sequence number.
 fn get_allowance(env: &Env, owner: &Address, spender: &Address) -> i128 {
-    let key = DataKey::Allowance(owner.clone(), spender.clone());
-    match env.storage().persistent().get::<DataKey, AllowanceValue>(&key) {
-        Some(allowance) => {
-            // If the current ledger is past the expiration, the allowance is gone
-            if env.ledger().sequence() > allowance.expiration_ledger {
-                0
-            } else {
-                allowance.amount
-            }
-        }
-        None => 0,
+    match load_allowance(env, owner, spender) {
+        Some(a) if env.ledger().sequence() <= a.expiration_ledger => a.amount,
+        _ => 0,
     }
 }
 
@@ -74,10 +73,10 @@ fn set_allowance(
     amount: i128,
     expiration_ledger: u32,
 ) {
-    let key = DataKey::Allowance(owner.clone(), spender.clone());
-    env.storage()
-        .persistent()
-        .set(&key, &AllowanceValue { amount, expiration_ledger });
+    env.storage().persistent().set(
+        &DataKey::Allowance(owner.clone(), spender.clone()),
+        &AllowanceValue { amount, expiration_ledger },
+    );
 }
 
 /// Panics if `amount` is negative. All token amounts must be zero or positive.
@@ -243,12 +242,9 @@ impl ChapChapToken {
             panic!("insufficient balance");
         }
 
-        // Deduct from allowance and balance, then credit the recipient
-        // Preserve the existing expiration_ledger when reducing the allowance
-        let expiration_ledger = env
-            .storage()
-            .persistent()
-            .get::<DataKey, AllowanceValue>(&DataKey::Allowance(from.clone(), spender.clone()))
+        // Read the full allowance record once to get the expiration_ledger,
+        // then deduct the spent amount while preserving the original expiry.
+        let expiration_ledger = load_allowance(&env, &from, &spender)
             .map(|a| a.expiration_ledger)
             .unwrap_or(0);
         set_allowance(&env, &from, &spender, current_allowance - amount, expiration_ledger);
@@ -313,12 +309,9 @@ impl ChapChapToken {
             panic!("insufficient balance");
         }
 
-        // Deduct from both allowance and balance — tokens are destroyed
-        // Preserve the existing expiration_ledger when reducing the allowance
-        let expiration_ledger = env
-            .storage()
-            .persistent()
-            .get::<DataKey, AllowanceValue>(&DataKey::Allowance(from.clone(), spender.clone()))
+        // Read the full allowance record once to get the expiration_ledger,
+        // then deduct the burned amount while preserving the original expiry.
+        let expiration_ledger = load_allowance(&env, &from, &spender)
             .map(|a| a.expiration_ledger)
             .unwrap_or(0);
         set_allowance(&env, &from, &spender, current_allowance - amount, expiration_ledger);
