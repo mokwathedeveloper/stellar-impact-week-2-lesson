@@ -1,0 +1,54 @@
+00:00:00
+And in this model, we'll be going over the funible token standard. The funible token standard means, I don't know if you've heard the term a funible token and a nonf fungeible token. It means you can always exchange one for one of the same token. The same way you can swap um one USDC, one USDT, one USDC for the requisite amount of D is just the same way this works. And nonf fungeible tokens means they might be the same thing. It might be the same board ape NFT, but essentially they're different
+
+00:00:38
+because of their token hides. These are the things that separate a funible token for a nonfgeable token, right? And also we'll be going into the requirements that is needed for us to actually build out our own funible token. There's a standard to follow and in that standard it is already given in the developer docs for stellar and you can see the token interfaces. Now in this interface you we have the allowance function right the traits. I'm sure you must have learned trade bounds in the previous model. We have the
+
+00:01:16
+allowance function, right? We have the approval, we have the balance, we have transfer, we have transfer from, we have burn, we have burn from, we have decimals, we have name, and we have the symbol. But with this, I'm just going to explain everything and what they do in detail. Now, the allowance, let's let's go from balance transfer, then I'll go back to allowance cuz those are actually easy to wrap your head around. So, the balance function, this just gives you what returns the balance of
+
+00:01:58
+that ID, meaning that address. So if I check any balance of any ID of any wallet address I see provided it's on suran network and it is suran address I should get the what the balance of that address which means I can query the balance if it does not have any balance it returns zero to me yes in transfer transfer takes the address it's going from the address is going to and the amount you're willing to transact which means you have someone you want to take your address that wants to be debited just
+
+00:02:44
+like in conventionary bank I mean conventional bank transfers you have someone you're sending to even though you necessarily don't need to provide your own account number to be able to transfer but this is the standard that is being followed when you're working on the surroet network. Now, we're going back to allowance. Allowance is just um let me find a proper way to explain it to you. You know the way you give um YouTube Premium or YouTube um the allowance, let me put it that way, to
+
+00:03:20
+remove a specific amount of Kenyan shillings from your bank because you've linked your card to it every month if you're subscribed to premium, right? It means for this month I need you guys to remove I don't know how much shillings you're going to remove but on side it's like 2,800 naira for the family plan right so let's say you they remove 2,800 every month the allowance you give them was what 2,8 can they remove more than that no because that was the allowance you give
+
+00:04:03
+to them and this is only possible once every month. That is almost the same way allowance works right here because you are giving someone allowance to spend from your what from your token balance but it has a cap it has a limit. So what allowance does it it returns the allowance for spender to transfer from. So there's an owner and there's a spender. I'm the owner. I'm giving them autonomy to be able to remove 2008 from my balance every month. Right? Which means let's say if it was not automated, I
+
+00:04:49
+will click that function every month when I know it is close to my what subscription date, right? And they can easily remove that font. Now what this does is once I give that allowance the allowance takes in the from address and the spender address whomever you want to spend on your behalf and it returns a one an I128. Now what this does is the address the amount returned is the amount that the spender is allowed to transfer out of the owner which is the firms the firm's balance. When the spender transfers that amount
+
+00:05:34
+the allowance will be reduced by the amount transferred. So if you transfer let's say instead of 280 you remove 400 the 400 is going to be deducted from the allowance you have to be able to transfer from my account and you have you're left with two four right now we'll move to approval. Approval allows you to set the allowance by amount for a spender. How you can do this is you check your approval whenever you want to approve somebody. Allowance is to check the balance that that person can transfer.
+
+00:06:18
+Approver helps you to be able to approve this person to spend this amount. And with that approver comes an expiration ledger that is been set. Right? Once you set the expiration ledger which is in our own case 28 days it should what expire. Now that function basically just takes in the address of the owner which is the from the spender the amount and how many ledgers you want it to take before this what expires. So the amount set is the amount the spender is approved to transfer out and can check in his allowance section
+
+00:07:04
+from the owner or from the firm's balance and the spender would be allowed to transfer just that amount and when the amount is transferred or totally depleted that it is reduced totally and that will be the end. So the expiration ledger in this case is the ledger number where this allowance expires. This cannot be less than the current ledger. Right? Unless the amount is being set to what? To zero. Once it is set to zero, it is set also will be set to zero amount allowance. Now we'll move to okay we've done
+
+00:07:52
+transfer we'll do transfer from yes once you have approval and you have allowance then you can easily do what transfer once you have approval and you have allowance you can easily do transfer from rather forgive me for that transfer from and what transfer from helps you is it helps you transfer from what the spender address so you provide the spender address the from address and the two address who is the from I gave you permission so my address should be included right in that transaction now you are the spender
+
+00:08:30
+you're going to be putting your address your address will be there my address will be there and whomever you want to transact to the address will also be included in this transaction argument or in this function argument plus the amount you're willing to what to spend out of that allowance on my own behalf. So the transfer from basically the from the to the spender right and the amount the spender is the address authorizing the transfer and having its allowance consumed during the transfer. So you are
+
+00:09:14
+authorizing the transaction. It's just like you sent your driver on an errand and you gave him your ATM card to be able to make transactions. If you implement a cap, you spend this amount is going to that store to go and buy things on your behalf. Yes or no? Which means he can only spend to this cap and it brings everything back home. Once he reaches that peak of the allowance or approval you've given him, he's not allowed to spend bill um above that amount. Yes, you can implement that to
+
+00:09:50
+in your native card. I don't know about there in Kenya, but yeah, it works here. So most definitely this is just it just allows you from the approval that you've been given and from the allowance balance you have transfer from just enables you to be able to move money out of that allowance to spend for the use or for the reason why the allowance or approval was given in the first place. Right? And we have the burn function. The bond function just takes in the address you want to burn from and the amount.
+
+00:10:25
+It basically reduces a person's balance, right? Which is the from without transferring the balance to another's account. It's not transferring the balance, is not moving the balance, nothing. It just burns it. The token is gone. It just burns it. It just burns it. And it emits an event which the topics for the event are the burn the burn event and also it shows you the address you burnt from, right? We have burn from you can burn on behalf of a person depending on um what's it called the allowance of that spender. So
+
+00:11:03
+you can burn from the allowance you were given. So the decimals um the number of decimals that the sorban or se41 token standard has. This is what will be passed in here returns a u 32. The name if it has not yet been initialized. So you can name your own token. um I don't know a cashache token whatever you want to name it then we have the symbol it might be so even if it's a cash tokens that you can just name it a a sk whatever you want to name it and that is that's that about um the funible token
+
+00:11:43
+standard so this is the funible token standard I believe you've been able to get um a whole lot of um information or knowledge from this section or from this module but also I will implore you to just read at length on this thing then we'll come to class and we can start we can write our own token balance using the traits that was token standard rather using the traits that was provided for us right here in this documentation and write out our own then we can Answer questions extensively.
+
