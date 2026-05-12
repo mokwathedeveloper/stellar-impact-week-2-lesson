@@ -5,6 +5,16 @@ use soroban_sdk::{
     Address, Env, String,
 };
 
+// ─── Allowance Value ─────────────────────────────────────────────────────────
+// Stores both the approved amount and the ledger number at which it expires.
+// This matches the SEP-41 standard: allowances are time-bounded by ledger.
+
+#[contracttype]
+pub struct AllowanceValue {
+    pub amount: i128,
+    pub expiration_ledger: u32,
+}
+
 // ─── Storage Keys ────────────────────────────────────────────────────────────
 // Each variant maps to a unique slot in the contract's persistent storage.
 
@@ -38,19 +48,36 @@ fn set_balance(env: &Env, addr: &Address, amount: i128) {
         .set(&DataKey::Balance(addr.clone()), &amount);
 }
 
-/// Returns the allowance for (owner, spender), defaulting to 0 if not set.
+/// Returns the allowance for (owner, spender).
+/// Returns 0 if no allowance is set OR if the allowance has expired.
+/// The expiration is checked against the current ledger sequence number.
 fn get_allowance(env: &Env, owner: &Address, spender: &Address) -> i128 {
-    env.storage()
-        .persistent()
-        .get(&DataKey::Allowance(owner.clone(), spender.clone()))
-        .unwrap_or(0)
+    let key = DataKey::Allowance(owner.clone(), spender.clone());
+    match env.storage().persistent().get::<DataKey, AllowanceValue>(&key) {
+        Some(allowance) => {
+            // If the current ledger is past the expiration, the allowance is gone
+            if env.ledger().sequence() > allowance.expiration_ledger {
+                0
+            } else {
+                allowance.amount
+            }
+        }
+        None => 0,
+    }
 }
 
 /// Writes the allowance for (owner, spender) to persistent storage.
-fn set_allowance(env: &Env, owner: &Address, spender: &Address, amount: i128) {
+fn set_allowance(
+    env: &Env,
+    owner: &Address,
+    spender: &Address,
+    amount: i128,
+    expiration_ledger: u32,
+) {
+    let key = DataKey::Allowance(owner.clone(), spender.clone());
     env.storage()
         .persistent()
-        .set(&DataKey::Allowance(owner.clone(), spender.clone()), &amount);
+        .set(&key, &AllowanceValue { amount, expiration_ledger });
 }
 
 /// Panics if `amount` is negative. All token amounts must be zero or positive.
@@ -144,24 +171,38 @@ impl ChapChapToken {
     /// Requires `from` to authorize this call.
     ///
     /// # Arguments
-    /// - `from`    — The token owner granting the allowance.
-    /// - `spender` — The address being granted spending rights.
-    /// - `amount`  — The maximum number of tokens `spender` may spend.
-    pub fn approve(env: Env, from: Address, spender: Address, amount: i128) {
+    /// - `from`               — The token owner granting the allowance.
+    /// - `spender`            — The address being granted spending rights.
+    /// - `amount`             — The maximum number of tokens `spender` may spend.
+    /// - `expiration_ledger`  — The ledger number at which this allowance expires.
+    ///                          Must be >= current ledger, unless `amount` is 0.
+    pub fn approve(
+        env: Env,
+        from: Address,
+        spender: Address,
+        amount: i128,
+        expiration_ledger: u32,
+    ) {
         require_initialized(&env);
         from.require_auth();
         require_non_negative(amount);
 
-        set_allowance(&env, &from, &spender, amount);
+        // Per SEP-41: expiration_ledger cannot be in the past unless amount is 0
+        if amount > 0 && expiration_ledger < env.ledger().sequence() {
+            panic!("expiration_ledger must not be in the past");
+        }
+
+        set_allowance(&env, &from, &spender, amount, expiration_ledger);
 
         // Emit an approve event so the spender and indexers are notified
         env.events().publish(
             (symbol_short!("approve"), from.clone(), spender.clone()),
-            amount,
+            (amount, expiration_ledger),
         );
     }
 
     /// Returns the remaining allowance that `spender` can use on behalf of `owner`.
+    /// Returns 0 if no allowance exists or if the allowance has expired.
     ///
     /// # Arguments
     /// - `owner`   — The address that granted the allowance.
@@ -203,7 +244,14 @@ impl ChapChapToken {
         }
 
         // Deduct from allowance and balance, then credit the recipient
-        set_allowance(&env, &from, &spender, current_allowance - amount);
+        // Preserve the existing expiration_ledger when reducing the allowance
+        let expiration_ledger = env
+            .storage()
+            .persistent()
+            .get::<DataKey, AllowanceValue>(&DataKey::Allowance(from.clone(), spender.clone()))
+            .map(|a| a.expiration_ledger)
+            .unwrap_or(0);
+        set_allowance(&env, &from, &spender, current_allowance - amount, expiration_ledger);
         set_balance(&env, &from, from_balance - amount);
         set_balance(&env, &to, get_balance(&env, &to) + amount);
 
@@ -266,7 +314,14 @@ impl ChapChapToken {
         }
 
         // Deduct from both allowance and balance — tokens are destroyed
-        set_allowance(&env, &from, &spender, current_allowance - amount);
+        // Preserve the existing expiration_ledger when reducing the allowance
+        let expiration_ledger = env
+            .storage()
+            .persistent()
+            .get::<DataKey, AllowanceValue>(&DataKey::Allowance(from.clone(), spender.clone()))
+            .map(|a| a.expiration_ledger)
+            .unwrap_or(0);
+        set_allowance(&env, &from, &spender, current_allowance - amount, expiration_ledger);
         set_balance(&env, &from, from_balance - amount);
 
         // Emit a burn event to record the supply reduction

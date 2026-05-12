@@ -64,13 +64,16 @@ Moves `amount` tokens from `from` to `to`.
 Requires `from` to authorize the call.
 Panics if balance is insufficient or amount is negative.
 
-### `approve(from, spender, amount)`
+### `approve(from, spender, amount, expiration_ledger)`
 Grants `spender` permission to spend up to `amount` tokens on behalf of `from`.
 Overwrites any existing allowance — see the security warning below.
+`expiration_ledger` is the ledger number at which this allowance expires. It must
+not be in the past unless `amount` is set to `0`.
 Requires `from` to authorize the call.
 
 ### `allowance(owner, spender)`
 Returns how many tokens `spender` is still allowed to spend on behalf of `owner`.
+Returns `0` if no allowance exists or if the allowance has expired.
 
 ### `transfer_from(spender, from, to, amount)`
 Moves `amount` tokens from `from` to `to` using `spender`'s allowance.
@@ -202,7 +205,7 @@ stellar contract invoke \
 
 ### 4. Approve a spender
 
-Allow a spender to use up to 20 CCT on behalf of admin.
+Allow a spender to use up to 20 CCT on behalf of admin, expiring at ledger 1000000.
 
 ```bash
 stellar contract invoke \
@@ -212,7 +215,8 @@ stellar contract invoke \
   -- approve \
   --from <ADMIN_ADDRESS> \
   --spender <SPENDER_ADDRESS> \
-  --amount 200000000
+  --amount 200000000 \
+  --expiration_ledger 1000000
 ```
 
 ### 5. Check allowance
@@ -275,13 +279,14 @@ stellar contract invoke \
 
 ## Failure Conditions
 
-| Condition                       | When It Triggers                                          |
-|---------------------------------|-----------------------------------------------------------|
-| `contract already initialized`  | `initialize` is called more than once                     |
-| `contract not initialized`      | Any function is called before `initialize`                |
-| `insufficient balance`          | Transfer or burn amount exceeds the sender's balance      |
-| `insufficient allowance`        | `transfer_from` or `burn_from` exceeds the set allowance  |
-| `amount must not be negative`   | Any function receives a negative amount value             |
+| Condition                                  | When It Triggers                                          |
+|--------------------------------------------|-----------------------------------------------------------|
+| `contract already initialized`             | `initialize` is called more than once                     |
+| `contract not initialized`                 | Any function is called before `initialize`                |
+| `insufficient balance`                     | Transfer or burn amount exceeds the sender's balance      |
+| `insufficient allowance`                   | `transfer_from` or `burn_from` exceeds the set allowance  |
+| `amount must not be negative`              | Any function receives a negative amount value             |
+| `expiration_ledger must not be in the past`| `approve` is called with a past ledger and amount > 0     |
 
 ---
 
@@ -296,7 +301,7 @@ immediately spend the new allowance `Y` — draining `X + Y` tokens in total.
 **Safe pattern — always reset to zero before setting a new value:**
 
 ```bash
-# Step 1: Reset the allowance to zero first
+# Step 1: Reset the allowance to zero first (expiration_ledger is ignored when amount is 0)
 stellar contract invoke \
   --id <CONTRACT_ID> \
   --source <your-account-alias> \
@@ -304,7 +309,8 @@ stellar contract invoke \
   -- approve \
   --from <OWNER_ADDRESS> \
   --spender <SPENDER_ADDRESS> \
-  --amount 0
+  --amount 0 \
+  --expiration_ledger 0
 
 # Step 2: Now safely set the new allowance
 stellar contract invoke \
@@ -314,7 +320,8 @@ stellar contract invoke \
   -- approve \
   --from <OWNER_ADDRESS> \
   --spender <SPENDER_ADDRESS> \
-  --amount <NEW_AMOUNT>
+  --amount <NEW_AMOUNT> \
+  --expiration_ledger <LEDGER_NUMBER>
 ```
 
 Always follow this two-step pattern when updating an existing allowance.
